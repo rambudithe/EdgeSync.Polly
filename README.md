@@ -8,22 +8,26 @@ EdgeSync.Polly adds MQTT reconnect and IoT circuit-breaker strategies to Polly v
 ## Install
 
 ```sh
-dotnet add package EdgeSync.Polly --version 1.0.0
+dotnet add package EdgeSync.Polly
 ```
 
 The NuGet package and assembly are named **EdgeSync.Polly**. Version 1.0.0 exposes its extension methods and options in the **Polly.IoT** namespace.
 
 ## Try a reconnect locally
 
-From the repository root, run:
+With Git and the .NET 8 SDK, run the example from a fresh checkout.
 
 ```sh
-dotnet run --project samples/ReconnectTrace
+git clone https://github.com/rambudithe/EdgeSync.Polly.git
+cd EdgeSync.Polly
+dotnet run --project samples/ReconnectTrace/ReconnectTrace.csproj
 ```
 
-The sample uses the published NuGet package. Its local connection operation fails twice and succeeds on the third invocation. It checks that the retry callback received indices 0 and 1. No MQTT broker or credentials are required.
+The sample restores EdgeSync.Polly 1.0.0 from NuGet. Its local connection operation fails twice and succeeds on the third invocation. It checks that the retry callback received indices 0 and 1. No MQTT broker or credentials are required.
 
-[Read the sample source](samples/ReconnectTrace).
+[Read the sample source](https://github.com/rambudithe/EdgeSync.Polly/tree/main/samples/ReconnectTrace).
+
+To see what happens to readings collected during an outage, try the [EdgeSync.Buffer offline replay example](https://github.com/rambudithe/EdgeSyncBuffer/tree/main/samples/TenEventReplay).
 
 ## Configure a pipeline
 
@@ -53,4 +57,4 @@ Use `AddIoTCircuitBreaker` to observe circuit transitions. When the circuit open
 
 `AddIoTResilience` places the breaker outside the retry strategy. The breaker observes the final outcome of each pipeline execution. Applications that need offline telemetry storage can use [EdgeSync.Buffer](https://www.nuget.org/packages/EdgeSync.Buffer/) and connect its offline and recovery operations to their own connectivity policy.
 
-[NuGet package](https://www.nuget.org/packages/EdgeSync.Polly) · [Polly](https://github.com/App-vNext/Polly) · [MIT license](LICENSE)
+[NuGet package](https://www.nuget.org/packages/EdgeSync.Polly) · [Polly](https://github.com/App-vNext/Polly) · [MIT license](https://github.com/rambudithe/EdgeSync.Polly/blob/main/LICENSE)
