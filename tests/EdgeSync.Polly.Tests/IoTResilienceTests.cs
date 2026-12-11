@@ -1,9 +1,9 @@
 using FluentAssertions;
-using Polly;
-using Polly.IoT;
+using global::Polly;
+using global::Polly.IoT;
 using Xunit;
 
-namespace Polly.IoT.Tests;
+namespace EdgeSync.Polly.Tests;
 
 public class MqttReconnectOptionsTests
 {
@@ -221,7 +221,7 @@ public class IoTResilienceExtensionsTests
             .AddIoTCircuitBreaker(new IoTCircuitBreakerOptions
             {
                 ConnectivityFailureThreshold = 2,
-                BreakDuration = TimeSpan.FromMilliseconds(100),
+                BreakDuration = TimeSpan.FromSeconds(1),
                 OnConnectivityFailure = _ =>
                 {
                     connectivityFailureCalled = true;

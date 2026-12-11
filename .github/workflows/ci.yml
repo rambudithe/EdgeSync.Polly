@@ -50,7 +50,7 @@ jobs:
           dotnet-version: '8.0.x'
 
       - name: Pack
-        run: dotnet pack src/Polly.IoT/Polly.IoT.csproj --configuration Release --output ./artifacts
+        run: dotnet pack src/EdgeSync.Polly/EdgeSync.Polly.csproj --configuration Release --output ./artifacts
 
       - name: Push to NuGet
         run: dotnet nuget push ./artifacts/*.nupkg --api-key ${{ secrets.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json

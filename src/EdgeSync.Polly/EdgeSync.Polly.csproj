@@ -20,8 +20,8 @@
       integration for enterprise IoT deployments.
     </Description>
     <PackageTags>iot;mqtt;polly;resilience;dotnet;edge-computing;offline-first;circuit-breaker</PackageTags>
-    <PackageProjectUrl>https://github.com/rambudithe/Polly.IoT</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/rambudithe/Polly.IoT</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/rambudithe/EdgeSync.Polly</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/rambudithe/EdgeSync.Polly</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -31,6 +31,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="EdgeSync.Polly.Tests" />
     <PackageReference Include="Polly.Core" Version="8.*" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.*" />
   </ItemGroup>

@@ -19,7 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Polly.IoT\Polly.IoT.csproj" />
+    <ProjectReference Include="..\..\src\EdgeSync.Polly\EdgeSync.Polly.csproj" />
   </ItemGroup>
 
 </Project>
