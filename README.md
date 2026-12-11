@@ -1,212 +1,56 @@
-# Polly.IoT
+# EdgeSync.Polly
 
-[![NuGet](https://img.shields.io/nuget/v/Polly.IoT.svg)](https://www.nuget.org/packages/Polly.IoT)
-[![CI](https://github.com/rambudithe/Polly.IoT/actions/workflows/ci.yml/badge.svg)](https://github.com/rambudithe/Polly.IoT/actions)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![NuGet version](https://img.shields.io/nuget/v/EdgeSync.Polly.svg)](https://www.nuget.org/packages/EdgeSync.Polly)
+[![CI](https://github.com/rambudithe/EdgeSync.Polly/actions/workflows/ci.yml/badge.svg)](https://github.com/rambudithe/EdgeSync.Polly/actions/workflows/ci.yml)
 
-IoT-optimized resilience strategies for .NET using Polly v8.
+EdgeSync.Polly adds MQTT reconnect and IoT circuit-breaker strategies to Polly v8 for .NET 8. Your application supplies the MQTT client and the operation to execute.
 
-Standard Polly strategies are designed for HTTP and RPC workloads. IoT device connectivity has fundamentally different characteristics that make standard Polly strategies ineffective or counterproductive in edge deployments.
+## Install
 
-**Polly.IoT** provides strategies specifically calibrated for MQTT and IoT edge connectivity patterns.
-
----
-
-## The Problem With Standard Polly for IoT
-
-### 1. Reconnect Storm Amplification
-
-Standard retry with jitter is not calibrated for MQTT broker reconnection. When hundreds of devices reconnect simultaneously after a shared connectivity event, standard exponential backoff still concentrates reconnection attempts in ways that overwhelm brokers serving large device fleets.
-
-**Polly.IoT solution:** Device-count-aware jitter that automatically scales the spread window based on fleet size.
-
-```csharp
-// Standard Polly — same jitter regardless of fleet size
-builder.AddRetry(new RetryStrategyOptions { UseJitter = true });
-
-// Polly.IoT — jitter scales with device count
-builder.AddMqttReconnect(new MqttReconnectOptions
-{
-    DeviceCount = 250 // auto-tunes: JitterFactor = 0.8
-});
+```sh
+dotnet add package EdgeSync.Polly --version 1.0.0
 ```
 
-### 2. No Offline Buffer Integration
+The NuGet package and assembly are named **EdgeSync.Polly**. Version 1.0.0 exposes its extension methods and options in the **Polly.IoT** namespace.
 
-Standard circuit breaker opens when failures exceed a threshold — but in IoT edge scenarios the correct behavior when the circuit opens is to activate offline buffering, not to fail fast.
+## Try a reconnect locally
 
-**Polly.IoT solution:** Direct integration with offline buffer activation via callbacks.
+From the repository root, run:
 
-### 3. Connectivity vs Broker Failure Distinction
-
-IoT devices need to distinguish between:
-- **Network connectivity loss** → buffer locally and wait
-- **Broker temporarily unavailable** → circuit break and retry with backoff
-- **Broker rejected the connection** → alert and escalate
-
-Standard Polly treats all failures identically.
-
----
-
-## Installation
-
-```bash
-dotnet add package Polly.IoT
+```sh
+dotnet run --project samples/ReconnectTrace
 ```
 
----
+The sample uses the published NuGet package. Its local connection operation fails twice and succeeds on the third invocation. It checks that the retry callback received indices 0 and 1. No MQTT broker or credentials are required.
 
-## Quick Start
+[Read the sample source](samples/ReconnectTrace).
+
+## Configure a pipeline
 
 ```csharp
-// Assume you have an EdgeSyncBuffer for offline message storage
-// github.com/rambudithe/EdgeSyncBuffer
+using Polly;
+using Polly.IoT;
 
 var pipeline = new ResiliencePipelineBuilder()
-    .AddIoTResilience(
-        circuitBreakerOptions: new IoTCircuitBreakerOptions
-        {
-            ConnectivityFailureThreshold = 3,
-            BrokerFailureThreshold = 5,
-            BreakDuration = TimeSpan.FromSeconds(30),
-
-            // Route to offline buffer on connectivity loss
-            OnConnectivityFailure = async _ =>
-            {
-                await buffer.SetOfflineModeAsync();
-                logger.LogWarning("Device offline — buffering locally");
-            },
-
-            // Flush buffer when connectivity restored
-            OnCircuitClose = async () =>
-            {
-                await buffer.OnConnectivityRestoredAsync();
-                logger.LogInformation("Connectivity restored — flushing buffer");
-            },
-
-            // Alert on broker rejection — do not retry
-            OnBrokerRejection = async ex =>
-            {
-                await alertService.SendAsync(
-                    $"Broker rejected connection: {ex.Message}");
-            }
-        },
-        reconnectOptions: new MqttReconnectOptions
-        {
-            DeviceCount = 150,        // auto-tunes jitter for 150 devices
-            InitialDelay = TimeSpan.FromSeconds(1),
-            MaxDelay = TimeSpan.FromMinutes(5),
-            MaxAttempts = int.MaxValue // retry indefinitely
-
-            OnReconnectAttempt = async attempt =>
-                logger.LogInformation("Reconnect attempt {Attempt}", attempt)
-        })
-    .Build();
-
-// Use the pipeline for all MQTT operations
-await pipeline.ExecuteAsync(async ct =>
-{
-    await mqttClient.ConnectAsync(connectOptions, ct);
-});
-```
-
----
-
-## Device-Count-Aware Jitter
-
-The key innovation in Polly.IoT is automatic jitter calibration based on device fleet size.
-
-| Fleet Size | JitterFactor | Effect |
-|---|---|---|
-| 1–10 devices | 0.2 | Minimal spread — small fleet |
-| 11–50 devices | 0.4 | Moderate spread |
-| 51–100 devices | 0.6 | Wide spread |
-| 100+ devices | 0.8 | Maximum spread — prevents storm |
-
-### Why This Matters
-
-In a deployment of 250 devices, a regional connectivity event causes all devices to attempt reconnection simultaneously. Without device-count-aware jitter:
-
-```
-T+0s:   250 devices attempt reconnection → broker overloaded
-T+1s:   Broker rejects most connections → all devices retry
-T+2s:   Same storm repeats → broker instability
-```
-
-With Polly.IoT (DeviceCount=250, JitterFactor=0.8):
-
-```
-T+0s:   Devices spread reconnection across 0–4 second window
-T+0-4s: 60 devices/second reconnect → broker handles load
-T+4s:   All devices reconnected → no storm
-```
-
----
-
-## Failure Classification
-
-The `IoTCircuitBreakerOptions.FailureClassifier` allows custom classification of exceptions:
-
-```csharp
-var options = new IoTCircuitBreakerOptions
-{
-    FailureClassifier = ex => ex switch
+    .AddMqttReconnect(new MqttReconnectOptions
     {
-        MqttCommunicationException => IoTFailureKind.NetworkConnectivity,
-        MqttConnectingFailedException { ReasonCode: 135 }
-            => IoTFailureKind.BrokerRejection,  // Not authorized
-        MqttConnectingFailedException
-            => IoTFailureKind.BrokerUnavailable,
-        _ => IoTFailureKind.Unknown
-    }
-};
-```
-
-Default classification uses exception message heuristics — works with most MQTT libraries without custom configuration.
-
----
-
-## Integration With EdgeSyncBuffer
-
-Polly.IoT is designed as a companion to [EdgeSyncBuffer](https://github.com/rambudithe/EdgeSyncBuffer). They address complementary problems:
-
-| Library | Responsibility |
-|---|---|
-| **Polly.IoT** | Connection resilience — retry, circuit break, jitter |
-| **EdgeSyncBuffer** | Message persistence — offline buffer, ordered replay |
-
-Together they provide complete IoT reliability:
-
-```csharp
-// EdgeSyncBuffer handles message persistence
-await using var buffer = new EdgeSyncBuffer<TelemetryEvent>(
-    options: new EdgeSyncOptions { PersistPath = "/var/iot/events.jsonl" },
-    uploadFn: UploadToCloudAsync);
-
-// Polly.IoT handles connection resilience
-var pipeline = new ResiliencePipelineBuilder()
-    .AddIoTResilience(
-        new IoTCircuitBreakerOptions
+        DeviceCount = 50,
+        MaxAttempts = 2,
+        OnReconnectAttempt = index =>
         {
-            OnConnectivityFailure = _ => buffer.SetOfflineModeAsync(),
-            OnCircuitClose = () => buffer.OnConnectivityRestoredAsync()
-        },
-        new MqttReconnectOptions { DeviceCount = fleetSize })
+            Console.WriteLine($"Scheduling retry {index + 1}");
+            return ValueTask.CompletedTask;
+        }
+    })
     .Build();
 ```
 
----
+Pass a cancellable connection operation to `pipeline.ExecuteAsync`. Two retries allow up to three operation invocations including the initial attempt. In 1.0.0 the delay generator reads settings from the execution context before the retry callback stores the configured options, so the first retry on a fresh context uses default delay settings. Fleet-size tuning affects subsequent delays. This strategy handles exceptions broadly; check which broker errors are appropriate to retry in your application.
 
-## Related
+## Circuit breaking and buffering
 
-- [EdgeSyncBuffer](https://github.com/rambudithe/EdgeSyncBuffer) — Offline-first IoT message buffer
-- [Polly](https://github.com/App-vNext/Polly) — .NET resilience library (dependency)
-- [MQTTnet](https://github.com/dotnet/MQTTnet) — .NET MQTT library
+Use `AddIoTCircuitBreaker` to observe circuit transitions. When the circuit opens, the strategy classifies the triggering exception and can invoke `OnConnectivityFailure`, `OnBrokerFailure`, or `OnBrokerRejection`. Supply a `FailureClassifier` if your client exposes structured error information. Classification routes notifications when the circuit opens. The retry predicate is configured separately by the strategy.
 
----
+`AddIoTResilience` places the breaker outside the retry strategy. The breaker observes the final outcome of each pipeline execution. Applications that need offline telemetry storage can use [EdgeSync.Buffer](https://www.nuget.org/packages/EdgeSync.Buffer/) and connect its offline and recovery operations to their own connectivity policy.
 
-## License
-
-MIT — see [LICENSE](LICENSE)
-
-*By Ram Budithe — [github.com/rambudithe](https://github.com/rambudithe)*
+[NuGet package](https://www.nuget.org/packages/EdgeSync.Polly) · [Polly](https://github.com/App-vNext/Polly) · [MIT license](LICENSE)
