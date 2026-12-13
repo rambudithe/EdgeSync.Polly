@@ -11,7 +11,6 @@ on:
 env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
-  NUGET_AUTH_TOKEN: ${{ secrets.NUGET_API_KEY }}
 
 jobs:
   build-and-test:
@@ -39,10 +38,18 @@ jobs:
     name: Publish to NuGet
     needs: build-and-test
     runs-on: ubuntu-latest
-    if: github.event_name == 'release'
+    # Publish the previously failed release once, on the first main update after its tag.
+    if: >-
+      github.event_name == 'release' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'da9f0fc695471a9a5d3057d47f3cfb339aedf8c5')
 
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'push' && 'da9f0fc695471a9a5d3057d47f3cfb339aedf8c5' || github.sha }}
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
@@ -52,5 +59,13 @@ jobs:
       - name: Pack
         run: dotnet pack src/EdgeSync.Polly/EdgeSync.Polly.csproj --configuration Release --output ./artifacts
 
+      - name: Sign in to NuGet with GitHub OIDC
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: ram.budithe
+
       - name: Push to NuGet
-        run: dotnet nuget push ./artifacts/*.nupkg --api-key ${{ secrets.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push ./artifacts/*.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
